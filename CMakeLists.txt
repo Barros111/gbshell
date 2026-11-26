@@ -3,4 +3,5 @@ project(gbshell C)
 
 set(CMAKE_C_STANDARD 23)
 
-add_executable(gbshell main.c)
+add_executable(gbshell main.c
+        main.c)

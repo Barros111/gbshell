@@ -1,3 +1,4 @@
+#include <assert.h>
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,13 +13,16 @@
 #define NOT_BUILTIN 0
 
 int parser(const char *cmdline, char **argv) {
+    assert(cmdline != NULL);
+    assert(argv != NULL);
     static char array[GBS_RL_BUFSIZE];
     char *buf= array;
+    size_t size = strlen(cmdline);
 
-    if (strlen(cmdline) >= GBS_RL_BUFSIZE) return -1;
+    if (size >= GBS_RL_BUFSIZE) return -1;
 
-    strcpy(buf, cmdline);
-    for (size_t i = 0; i<strlen(buf); i++) {
+    memcpy(buf, cmdline, size+1);
+    for (size_t i = 0; i<size; i++) {
         if (buf[i] == '\n' || buf[i] == '\t' ||buf[i] == '\r') {
             buf[i] = ' ';
         }
@@ -41,10 +45,13 @@ int parser(const char *cmdline, char **argv) {
 
     argv[argc] = NULL;
 
+    assert(argc >= 0 && argc < GBS_MAXARGS);
+    assert(argv[argc] == NULL);
     return argc;
 }
 
 int builtin_cmd(char **argv) {
+    assert(argv != NULL);
     if (argv[0] != NULL && !strcmp("cd", argv[0])) {
         if (argv[1] == NULL) {
             const char *path = getenv("HOME");
@@ -70,13 +77,14 @@ int builtin_cmd(char **argv) {
 }
 
 int main(int argc, char **argv) {
+    char wdbuffer[GBS_RL_BUFSIZE];
     char *args[GBS_MAXARGS];
     char *line = NULL;
     size_t len = 0;
     ssize_t nread;
 
     while (true) {
-        printf("gbsh> ");
+        printf("*gbsh %s:%s> ", getenv("USER"), getcwd(wdbuffer, GBS_RL_BUFSIZE)); //TODO find a way to get this to work
         fflush(stdout);
         if ((nread = getline(&line, &len, stdin)) == -1) {
             printf("\n");
@@ -89,6 +97,7 @@ int main(int argc, char **argv) {
         }
 
         int builtin_result = builtin_cmd(args);
+        //TODO 2nd fase: program exec
 
         if (args[0] != NULL && !strcmp("exit", args[0])) break;
     }
