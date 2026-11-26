@@ -9,7 +9,6 @@
 #define GBS_RL_BUFSIZE 1024
 #define GBS_MAXARGS 128
 #define BUILTIN_DONE 1
-#define BUILTIN_ERR (-1)
 #define NOT_BUILTIN 0
 
 int parser(const char *cmdline, char **argv) {
@@ -63,11 +62,11 @@ int builtin_cmd(char **argv) {
                 return BUILTIN_DONE;
             }
             perror("gbsh -> cd");
-            return BUILTIN_ERR;
+            return BUILTIN_DONE;
         }
         if (chdir(argv[1]) == -1) {
             perror("gbsh -> cd");
-            return BUILTIN_ERR;
+            return BUILTIN_DONE;
         }
         printf("cded to this fucker: %s\n", argv[1]);
         return BUILTIN_DONE;
@@ -97,7 +96,9 @@ int main(int argc, char **argv) {
         }
 
         int builtin_result = builtin_cmd(args);
-        //TODO 2nd fase: program exec
+        if (builtin_result == NOT_BUILTIN) {
+            //TODO 2nd fase: program exec
+        }
 
         if (args[0] != NULL && !strcmp("exit", args[0])) break;
     }
