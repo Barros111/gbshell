@@ -86,7 +86,8 @@ int main(int argc, char **argv) {
     int wexitstatus;
 
     while (true) {
-        printf("*gbsh %s:%s> ", getenv("USER"), getcwd(wdbuffer, GBS_RL_BUFSIZE));
+        getcwd(wdbuffer, GBS_RL_BUFSIZE);
+        printf("*gbsh %s:%s> ", getenv("USER"), wdbuffer);
         fflush(stdout);
         if ((nread = getline(&line, &len, stdin)) == -1) {
             printf("\n");
