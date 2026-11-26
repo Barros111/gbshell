@@ -1,3 +1,0 @@
-/home/gui/gbshell/build/CMakeFiles/gbshell.dir
-/home/gui/gbshell/build/CMakeFiles/edit_cache.dir
-/home/gui/gbshell/build/CMakeFiles/rebuild_cache.dir
