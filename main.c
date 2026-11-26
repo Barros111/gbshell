@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <wait.h>
 #include <stdbool.h>
 
 #define GBS_RL_BUFSIZE 1024
@@ -55,10 +56,10 @@ int builtin_cmd(char **argv) {
         if (argv[1] == NULL) {
             const char *path = getenv("HOME");
             if (path == NULL) {
-                fprintf(stderr, "gbsh: $HOME went to shit\n"); return BUILTIN_DONE;
+                fprintf(stderr, "gbsh: $HOME went to shit.\n"); return BUILTIN_DONE;
             }
             if (chdir(path) == 0) {
-                printf("cded to this fucker: %s\n", path);
+                printf("cded to this fucker: %s.\n", path);
                 return BUILTIN_DONE;
             }
             perror("gbsh -> cd");
@@ -68,7 +69,7 @@ int builtin_cmd(char **argv) {
             perror("gbsh -> cd");
             return BUILTIN_DONE;
         }
-        printf("cded to this fucker: %s\n", argv[1]);
+        printf("cded to this fucker: %s.\n", argv[1]);
         return BUILTIN_DONE;
     }
 
@@ -81,9 +82,11 @@ int main(int argc, char **argv) {
     char *line = NULL;
     size_t len = 0;
     ssize_t nread;
+    pid_t pid;
+    int wexitstatus;
 
     while (true) {
-        printf("*gbsh %s:%s> ", getenv("USER"), getcwd(wdbuffer, GBS_RL_BUFSIZE)); //TODO find a way to get this to work
+        printf("*gbsh %s:%s> ", getenv("USER"), getcwd(wdbuffer, GBS_RL_BUFSIZE));
         fflush(stdout);
         if ((nread = getline(&line, &len, stdin)) == -1) {
             printf("\n");
@@ -91,13 +94,36 @@ int main(int argc, char **argv) {
         }
 
         if (parser(line , args) == -1) {
-            fprintf(stderr, "gbsh: syntax error\n");
+            fprintf(stderr, "gbsh: syntax error.\n");
             continue;
         }
 
         int builtin_result = builtin_cmd(args);
         if (builtin_result == NOT_BUILTIN) {
-            //TODO 2nd fase: program exec
+            char const *command = args[0];
+            int status;
+            if ((pid = fork()) < 0) {
+               perror("gbsh -> fork");
+            }else if (pid == 0) {
+                execvp(command, args);
+                if (errno == ENOENT)
+                    fprintf(stderr, "Command '%s' not found.\n", command);
+                else
+                    perror(command);
+                _exit(pid);
+            }else {
+                int w = waitpid(pid, &status, WUNTRACED);
+                if (w == -1) {
+                    perror("gbsh -> waitpid");
+                }
+
+                if (WIFEXITED(status)) {
+                    wexitstatus = WEXITSTATUS(status);
+                }else if (WIFSIGNALED(status)) {
+                    printf("Terminated by signal %d\n", WTERMSIG(status));
+                }
+                continue;
+            }
         }
 
         if (args[0] != NULL && !strcmp("exit", args[0])) break;
