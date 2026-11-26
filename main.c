@@ -55,7 +55,7 @@ int builtin_cmd(char **argv) {
         if (argv[1] == NULL) {
             const char *path = getenv("HOME");
             if (path == NULL) {
-                fprintf(stderr, "gbsh: $HOME went to shit\n"); return BUILTIN_ERR;
+                fprintf(stderr, "gbsh: $HOME went to shit\n"); return BUILTIN_DONE;
             }
             if (chdir(path) == 0) {
                 printf("cded to this fucker: %s\n", path);
