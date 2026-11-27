@@ -75,6 +75,10 @@ struct token *tokenize(const char *cmdline)
                 continue;
             }
 
+            /* TODO use maximal munch func to check the tok type, returning type and size
+             * also cheks first for bigger ops and then smaller ex (first: >> then: >)
+             */
+
             array_tokens[argc].text = buf;
             array_tokens[argc++].type = op_type(*buf);
             *buf = '\0';
