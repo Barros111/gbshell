@@ -9,7 +9,6 @@
 
 #include <stdio.h>
 #include <string.h>
-#include "gbtokenize.h"
 #include "gbparse.h"
 
 struct pipeline *parse(const struct token *token) {

@@ -9,6 +9,7 @@
 #define GBSHELL_GBPARSE_H
 
 #include <stdbool.h>
+#include "gbtokenize.h"
 
 enum mode {
     MODE_NONE,
