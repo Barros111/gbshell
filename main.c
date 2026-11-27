@@ -74,15 +74,20 @@ int main(int argc, char **argv) {
             continue;
         }
         if (pipeline->ncommands == 0) continue;
-        
-        int builtin_result = builtin_cmd(args);
+
+        if (pipeline->ncommands > 1 || pipeline->commands[0].input != NULL || pipeline->commands[0].output != NULL) {
+            printf("gbsh: pipelines and redirections not supported yet.\n");
+            continue;
+        }
+
+        int builtin_result = builtin_cmd(pipeline->commands[0].args);
         if (builtin_result == NOT_BUILTIN) {
-            char const *command = args[0];
+            char const *command = pipeline->commands[0].args[0];
             int status;
             if ((pid = fork()) < 0) {
                perror("gbsh -> fork");
             }else if (pid == 0) {
-                execvp(command, args);
+                execvp(command, pipeline->commands[0].args);
                 if (errno == ENOENT)
                     fprintf(stderr, "Command '%s' not found.\n", command);
                 else
@@ -103,7 +108,7 @@ int main(int argc, char **argv) {
             }
         }
 
-        if (args[0] != NULL && !strcmp("exit", args[0])) break;
+        if (pipeline->commands[0].args[0] != NULL && !strcmp("exit", pipeline->commands[0].args[0])) break;
     }
     free(line);
 
