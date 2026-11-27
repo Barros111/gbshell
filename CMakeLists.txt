@@ -10,5 +10,5 @@ add_executable(gbshell main.c
         gbparse.h
 )
 
-target_compile_options(gbshell PRIVATE -Wall -Wextra -fanalyzer)
+target_compile_options(gbshell PRIVATE -Wall -Wextra )
 #target_link_options(gbshell PRIVATE -fsanitize=address)

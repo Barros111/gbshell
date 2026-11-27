@@ -23,6 +23,9 @@
 #define BUILTIN_DONE 1
 #define NOT_BUILTIN 0
 #define COMMAND_EXEC_ERR (-1)
+#define C_PINK "\033[38;2;255;182;193m"
+#define C_RESET "\033[0m"
+#define C_WHITE "\033[1;97m"
 
 
 int command_exec(struct pipeline *pipeline) {
@@ -131,7 +134,8 @@ int main(int argc, char **argv) {
 
     while (true) {
         getcwd(wdbuffer, GBS_RL_BUFSIZE);
-        printf("*gbsh %s:%s> ", getenv("USER"), wdbuffer);
+        printf(C_WHITE "*" C_PINK "gbsh" C_WHITE " %s:%s> " C_RESET,
+       getenv("USER"), wdbuffer);
         fflush(stdout);
         if ((nread = getline(&line, &len, stdin)) == -1) {
             printf("\n");
