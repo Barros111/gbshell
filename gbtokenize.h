@@ -1,10 +1,8 @@
-// SPDX-License-Identifier: MIT
+/* SPDX-License-Identifier: MIT */
 /*
- * gbtokenize.c - tokenizer for gbshell command lines
+ * gbtokenize.h - tokenizer interface for gbshell
  *
  * Copyright (c) 2026 Guilherme Barros
- *
- * Author: Guilherme Barros
  */
 
 #ifndef GBSHELL_GBTOKENIZE_H

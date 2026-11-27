@@ -1,3 +1,12 @@
+// SPDX-License-Identifier: MIT
+/*
+ * gbtokenize.c - tokenizer for gbshell command lines
+ *
+ * Copyright (c) 2026 Guilherme Barros
+ *
+ * Author: Guilherme Barros
+ */
+
 #include <assert.h>
 #include <errno.h>
 #include <stdio.h>
@@ -5,6 +14,8 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <wait.h>
+#include "gbtokenize.h"
+#include "gbparse.h"
 #include <stdbool.h>
 
 #define GBS_RL_BUFSIZE 1024
@@ -12,48 +23,10 @@
 #define BUILTIN_DONE 1
 #define NOT_BUILTIN 0
 
-int parser(const char *cmdline, char **argv) {
-    assert(cmdline != NULL);
-    assert(argv != NULL);
-    static char array[GBS_RL_BUFSIZE];
-    char *buf= array;
-    size_t size = strlen(cmdline);
-
-    if (size >= GBS_RL_BUFSIZE) return -1;
-
-    memcpy(buf, cmdline, size+1);
-    for (size_t i = 0; i<size; i++) {
-        if (buf[i] == '\n' || buf[i] == '\t' ||buf[i] == '\r') {
-            buf[i] = ' ';
-        }
-    }
-
-
-    int argc = 0;
-    while (*buf) {
-        if (*buf != ' ' && (buf == array || *(buf-1) == '\0')) {
-            if (argc == GBS_MAXARGS-1) {
-                argv[argc] = NULL;
-                return -1;
-            }
-            argv[argc++] = buf;
-        }else if (*buf == ' '){
-            *buf = '\0';
-        }
-        buf++;
-    }
-
-    argv[argc] = NULL;
-
-    assert(argc >= 0 && argc < GBS_MAXARGS);
-    assert(argv[argc] == NULL);
-    return argc;
-}
-
-int builtin_cmd(char **argv) {
-    assert(argv != NULL);
-    if (argv[0] != NULL && !strcmp("cd", argv[0])) {
-        if (argv[1] == NULL) {
+int builtin_cmd(char **args) {
+    assert(args != NULL);
+    if (args[0] != NULL && !strcmp("cd", args[0])) {
+        if (args[1] == NULL) {
             const char *path = getenv("HOME");
             if (path == NULL) {
                 fprintf(stderr, "gbsh: $HOME went to shit.\n"); return BUILTIN_DONE;
@@ -65,11 +38,11 @@ int builtin_cmd(char **argv) {
             perror("gbsh -> cd");
             return BUILTIN_DONE;
         }
-        if (chdir(argv[1]) == -1) {
+        if (chdir(args[1]) == -1) {
             perror("gbsh -> cd");
             return BUILTIN_DONE;
         }
-        printf("cded to this fucker: %s.\n", argv[1]);
+        printf("cded to this fucker: %s.\n", args[1]);
         return BUILTIN_DONE;
     }
 
@@ -94,11 +67,14 @@ int main(int argc, char **argv) {
             break;
         }
 
-        if (parser(line , args) == -1) {
+        struct pipeline *pipeline = parse(tokenize(line));
+
+        if (pipeline == NULL) {
             fprintf(stderr, "gbsh: syntax error.\n");
             continue;
         }
-
+        if (pipeline->ncommands == 0) continue;
+        
         int builtin_result = builtin_cmd(args);
         if (builtin_result == NOT_BUILTIN) {
             char const *command = args[0];

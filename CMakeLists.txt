@@ -4,4 +4,11 @@ project(gbshell C)
 set(CMAKE_C_STANDARD 23)
 
 add_executable(gbshell main.c
-        main.c)
+        main.c
+        gbtokenize.c
+        gbtokenize.h
+        gbparse.c
+        gbparse.h
+)
+
+target_compile_options(gbshell PRIVATE -Wall -Wextra)
