@@ -1,60 +1,68 @@
-//
-// Created by guilh on 27/11/2026.
-//
+// SPDX-License-Identifier: MIT
+/*
+ * gbtokenize.c - tokenizer for gbshell command lines
+ *
+ * Copyright (c) 2026 Guilherme Barros
+ *
+ * Author: Guilherme Barros
+ */
+
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
 #include <stdlib.h>
 #include "gbtokenize.h"
 
-//TODO add ">>" (TOK_APPEND) compatibility.
+/* TODO: add ">>" (TOK_APPEND) support. */
 
-static token_type op_type(char token);
+static enum token_type op_type(char c);
 
-token *tokenize(const char *cmdline) {
-    assert(cmdline != NULL);
+struct token *tokenize(const char *cmdline)
+{
     static char array[GBS_RL_BUFSIZE];
-    char *buf= array;
-    size_t size = strlen(cmdline);
+    static struct token array_tokens[GBS_MAXARGS];
+    char *buf = array;
+    size_t size;
+    int argc = 0;
 
-    static token array_tokens[GBS_MAXARGS];
+    assert(cmdline != NULL);
 
-    if (size >= GBS_RL_BUFSIZE) return NULL;
+    size = strlen(cmdline);
+    if (size >= GBS_RL_BUFSIZE)
+        return NULL;
 
-    memcpy(buf, cmdline, size+1);
-    for (size_t i = 0; i<size; i++) {
-        if (buf[i] == '\n' || buf[i] == '\t' ||buf[i] == '\r') {
+    memcpy(buf, cmdline, size + 1);
+    for (size_t i = 0; i < size; i++) {
+        if (buf[i] == '\n' || buf[i] == '\t' || buf[i] == '\r')
             buf[i] = ' ';
-        }
     }
 
-
-    int argc = 0;
     while (*buf) {
-        if (*buf != ' ' && (buf == array || *(buf-1) == '\0')) {
-            if (argc == GBS_MAXARGS-1) {
+        if (*buf != ' ' && (buf == array || *(buf - 1) == '\0')) {
+            if (argc == GBS_MAXARGS - 1)
                 return NULL;
-            }
+
             if (op_type(*buf) == TOK_WORD) {
                 array_tokens[argc].text = buf;
                 array_tokens[argc++].type = TOK_WORD;
-            }else {
+            } else {
                 array_tokens[argc].text = buf;
                 array_tokens[argc++].type = op_type(*buf);
                 *buf = '\0';
             }
-        }else if (*buf == ' '){
+        } else if (*buf == ' ') {
             *buf = '\0';
-        }else if (op_type(*buf) != TOK_WORD) {
-            if (argc == GBS_MAXARGS-1) {
+        } else if (op_type(*buf) != TOK_WORD) {
+            if (argc == GBS_MAXARGS - 1)
                 return NULL;
-            }
+
             array_tokens[argc].text = buf;
             array_tokens[argc++].type = op_type(*buf);
             *buf = '\0';
         }
         buf++;
     }
+
     array_tokens[argc].text = NULL;
     array_tokens[argc].type = TOK_END;
 
@@ -63,12 +71,18 @@ token *tokenize(const char *cmdline) {
     return array_tokens;
 }
 
-static token_type op_type(const char token) {
-    switch (token) {
-        case '<': return TOK_REDIR_IN;
-        case '>': return TOK_REDIR_OUT;
-        case '|': return TOK_PIPE;
-        case '&': return TOK_AMP;
-        default:  return TOK_WORD;
+static enum token_type op_type(char c)
+{
+    switch (c) {
+        case '<':
+            return TOK_REDIR_IN;
+        case '>':
+            return TOK_REDIR_OUT;
+        case '|':
+            return TOK_PIPE;
+        case '&':
+            return TOK_AMP;
+        default:
+            return TOK_WORD;
     }
 }
