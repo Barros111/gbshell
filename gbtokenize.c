@@ -46,6 +46,15 @@ struct token *tokenize(const char *cmdline)
                 array_tokens[argc].text = buf;
                 array_tokens[argc++].type = TOK_WORD;
             } else {
+                if (op_type(*buf) == TOK_REDIR_OUT && op_type(*(buf+1)) == TOK_REDIR_OUT) {
+                    array_tokens[argc].text = ">>";
+                    array_tokens[argc++].type = TOK_APPEND;
+                    *buf = '\0';
+                    *(buf+1) = '\0';
+                    buf++;
+                    buf++;
+                    continue;
+                }
                 array_tokens[argc].text = buf;
                 array_tokens[argc++].type = op_type(*buf);
                 *buf = '\0';
@@ -55,6 +64,16 @@ struct token *tokenize(const char *cmdline)
         } else if (op_type(*buf) != TOK_WORD) {
             if (argc == GBS_MAXARGS - 1)
                 return NULL;
+
+            if (op_type(*buf) == TOK_REDIR_OUT && op_type(*(buf+1)) == TOK_REDIR_OUT) {
+                array_tokens[argc].text = ">>";
+                array_tokens[argc++].type = TOK_APPEND;
+                *buf = '\0';
+                *(buf+1) = '\0';
+                buf++;
+                buf++;
+                continue;
+            }
 
             array_tokens[argc].text = buf;
             array_tokens[argc++].type = op_type(*buf);
