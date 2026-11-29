@@ -11,4 +11,5 @@ add_executable(gbshell main.c
 )
 
 target_compile_options(gbshell PRIVATE -Wall -Wextra )
+target_compile_definitions(gbshell PRIVATE _GNU_SOURCE)
 #target_link_options(gbshell PRIVATE -fsanitize=address)

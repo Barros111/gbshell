@@ -27,74 +27,124 @@
 #define C_RESET "\033[0m"
 #define C_WHITE "\033[1;97m"
 
+void run_child(struct command *c, int in_fd, int out_fd)  {
+    int fd;
 
-int command_exec(struct pipeline *pipeline) {
+    if (in_fd != STDIN_FILENO) {
+        if (dup2(in_fd, STDIN_FILENO) == -1) {
+            perror("gbsh -> dup2");
+            _exit(1);
+        }
+        close(in_fd);
+    }
+    if (out_fd != STDOUT_FILENO) {
+        if (dup2(out_fd, STDOUT_FILENO) == -1) {
+            perror("gbsh -> dup2");
+            _exit(1);
+        }
+        close(out_fd);
+    }
+
+    if (c->output != NULL) {
+        switch (c->mode) {
+            case MODE_APPEND:
+                fd = open(c->output, O_WRONLY | O_CREAT | O_APPEND, 0666);
+                break;
+            case MODE_TRUNC:
+                fd = open(c->output, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+                break;
+            default: _exit(127);
+        }
+
+        if (fd == -1) {
+            perror("gbsh -> open");
+            _exit(1);
+        }
+        dup2(fd, STDOUT_FILENO);
+        close(fd);
+    }
+
+    if(c->input != NULL) {
+        fd = open(c->input, O_RDONLY);
+
+        if (fd == -1) {
+            perror("gbsh -> open");
+            _exit(1);
+        }
+        dup2(fd, STDIN_FILENO);
+        close(fd);
+    }
+
+    execvp(c->args[0], c->args);
+    if (errno == ENOENT)
+        fprintf(stderr, "Command '%s' not found.\n", c->args[0]);
+    else
+        perror(c->args[0]);
+    _exit(1);
+}
+
+int exec_pipeline(struct pipeline *pipeline) {
+    int fd[2];
+    int parent_save = STDIN_FILENO;
+    pid_t pid = -1;
+
     for (int i=0; i<pipeline->ncommands; i++) {
-        char **args = pipeline->commands[i].args;
-        char *output = pipeline->commands[i].output;
-        char *input = pipeline->commands[i].input;
-        enum mode mode = pipeline->commands[i].mode;
-        pid_t pid;
-        int wexitstatus;
-        int fd;
+        bool has_next = i < pipeline->ncommands - 1;
+        if (has_next) {
+            if (pipe2(fd, O_CLOEXEC) < 0) {
+                perror("gbsh -> pipe");
+                if (parent_save != STDIN_FILENO) close(parent_save);
+                pid = -1;
+                break;
+            }
+        }
 
-        char const *command = args[0];
-        int status;
+        struct command *command = &pipeline->commands[i];
+
         if ((pid = fork()) < 0) {
             perror("gbsh -> fork");
+            if (parent_save != STDIN_FILENO) close(parent_save);
+            if (has_next) {
+                close(fd[1]);
+                close(fd[0]);
+            }
+            break;
+        }
+        if (pid > 0){
+            if (parent_save != STDIN_FILENO) {
+                close(parent_save);
+            }
+
+            if (has_next) {
+                close(fd[1]);
+                parent_save = fd[0];
+            }
+
         }else if (pid == 0) {
-            if (output != NULL) {
-                switch (mode) {
-                    case MODE_APPEND:
-                        fd = open(output, O_WRONLY | O_CREAT | O_APPEND, 0666);
-                        break;
-                    case MODE_TRUNC:
-                        fd = open(output, O_WRONLY | O_CREAT | O_TRUNC, 0666);
-                        break;
-                    default: _exit(127);
-                }
-
-                if (fd == -1) {
-                    perror("gbsh -> open");
-                    _exit(1);
-                }
-                dup2(fd, STDOUT_FILENO);
-                close(fd);
+            int out_fd = STDOUT_FILENO;
+            if (has_next) {
+                out_fd = fd[1];
             }
-            if(input != NULL) {
-                fd = open(input, O_RDONLY);
+            run_child(command, parent_save, out_fd);
 
-                if (fd == -1) {
-                    perror("gbsh -> open");
-                    _exit(1);
-                }
-
-                dup2(fd, STDIN_FILENO);
-                close(fd);
-            }
-            execvp(command, args);
-            if (errno == ENOENT)
-                fprintf(stderr, "Command '%s' not found.\n", command);
-            else
-                perror(command);
             _exit(127);
-        }else {
-            int w = waitpid(pid, &status, 0);
-            if (w == -1) {
-                perror("gbsh -> waitpid");
-                return COMMAND_EXEC_ERR;
-            }
+        }
+    }
 
+    int w;
+    int status;
+    int last_status = COMMAND_EXEC_ERR;
+    while ((w = wait(&status)) != -1) {
+        if (w == pid) {
             if (WIFEXITED(status)) {
-                wexitstatus = WEXITSTATUS(status);
-                return wexitstatus;
+                last_status = WEXITSTATUS(status);
             }else if (WIFSIGNALED(status)) {
                 printf("Terminated by signal %d\n", WTERMSIG(status));
-                return 128+WTERMSIG(status);
+                last_status = 128+WTERMSIG(status);
             }
         }
     }
-    return COMMAND_EXEC_ERR;
+    return last_status;
 }
 
 int builtin_cmd(char **args) {
@@ -135,7 +185,7 @@ int main(int argc, char **argv) {
     while (true) {
         getcwd(wdbuffer, GBS_RL_BUFSIZE);
         printf(C_WHITE "*" C_PINK "gbsh" C_WHITE " %s:%s> " C_RESET,
-       getenv("USER"), wdbuffer);
+        getenv("USER"), wdbuffer);
         fflush(stdout);
         if ((nread = getline(&line, &len, stdin)) == -1) {
             printf("\n");
@@ -152,7 +202,7 @@ int main(int argc, char **argv) {
 
         int builtin_result = builtin_cmd(pipeline->commands[0].args);
         if (builtin_result == NOT_BUILTIN) {
-            command_exec(pipeline);
+            exec_pipeline(pipeline);
         }
 
         if (pipeline->commands[0].args[0] != NULL && !strcmp("exit", pipeline->commands[0].args[0])) break;
