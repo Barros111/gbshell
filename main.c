@@ -105,6 +105,10 @@ int exec_pipeline(struct pipeline *pipeline) {
     sigset_t mask, prev_mask;
     pid_t pid = -1;
 
+    sigset_t tcmask, tc_prev;
+    sigemptyset(&tcmask);
+    sigaddset(&tcmask, SIGTTOU);
+
     sigemptyset(&mask);
     sigaddset(&mask, SIGCHLD);
     sigprocmask(SIG_BLOCK, &mask, &prev_mask);
@@ -131,8 +135,19 @@ int exec_pipeline(struct pipeline *pipeline) {
             }
             break;
         }
+
         if (pid > 0){
             pipeline_pids[i] = pid;
+            if (i == 0) {
+                setpgid(pid, pid);
+
+                if (tcsetpgrp(STDIN_FILENO, pid) == -1) {
+                    perror("gbsh -> tcsetpgrp");
+                }
+            }else {
+                setpgid(pid, pipeline_pids[0]);
+            }
+
             if (parent_save != STDIN_FILENO) {
                 close(parent_save);
             }
@@ -143,6 +158,12 @@ int exec_pipeline(struct pipeline *pipeline) {
             }
 
         }else if (pid == 0) {
+            if (i == 0) {
+                setpgid(0, 0);
+            }else {
+                setpgid(0, pipeline_pids[0]);
+            }
+
             int out_fd = STDOUT_FILENO;
             if (has_next) {
                 out_fd = fd[1];
@@ -175,6 +196,11 @@ int exec_pipeline(struct pipeline *pipeline) {
             }
         }
     }
+    sigprocmask(SIG_BLOCK, &tcmask, &tc_prev);
+    if (tcsetpgrp(STDIN_FILENO, getpgid(0)) == -1) {
+        perror("gbsh -> tcsetpgrp");
+    }
+    sigprocmask(SIG_SETMASK, &tc_prev, NULL);
     sigprocmask(SIG_SETMASK, &prev_mask, NULL);
     return last_status;
 }
@@ -207,12 +233,9 @@ int builtin_cmd(char **args) {
 
 int main(int argc, char **argv) {
     char wdbuffer[GBS_RL_BUFSIZE];
-    char *args[GBS_MAXARGS];
     char *line = NULL;
     size_t len = 0;
     ssize_t nread;
-    pid_t pid;
-    int wexitstatus;
     Signal(SIGINT, sigint_handler, SA_NOFLAG);
     Signal(SIGCHLD, sigchld_handler, SA_RESTART);
     int interactive = isatty(STDIN_FILENO);
