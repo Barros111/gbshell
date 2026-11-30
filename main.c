@@ -30,11 +30,9 @@
 
 void sigchld_handler(int s) {
     int old_errno = errno;
-    sigset_t mask_all, prev_all;
     pid_t pid;
 
-    sigfillset(&mask_all);
-    while ((pid = wait(NULL)) > 0) {
+    while ((pid = waitpid(-1, NULL, WNOHANG)) > 0) {
 
     }
     errno = old_errno;
@@ -101,10 +99,15 @@ void run_child(struct command *c, int in_fd, int out_fd)  {
 }
 
 int exec_pipeline(struct pipeline *pipeline) {
+    int pipeline_pids[GBS_MAXARGS];
     int fd[2];
     int parent_save = STDIN_FILENO;
-    sigset_t mask_all, prev_all;
+    sigset_t mask, prev_mask;
     pid_t pid = -1;
+
+    sigemptyset(&mask);
+    sigaddset(&mask, SIGCHLD);
+    sigprocmask(SIG_BLOCK, &mask, &prev_mask);
 
     for (int i=0; i<pipeline->ncommands; i++) {
         bool has_next = i < pipeline->ncommands - 1;
@@ -129,6 +132,7 @@ int exec_pipeline(struct pipeline *pipeline) {
             break;
         }
         if (pid > 0){
+            pipeline_pids[i] = pid;
             if (parent_save != STDIN_FILENO) {
                 close(parent_save);
             }
@@ -143,6 +147,7 @@ int exec_pipeline(struct pipeline *pipeline) {
             if (has_next) {
                 out_fd = fd[1];
             }
+            sigprocmask(SIG_SETMASK, &prev_mask, NULL);
             run_child(command, parent_save, out_fd);
 
             _exit(127);
@@ -150,24 +155,27 @@ int exec_pipeline(struct pipeline *pipeline) {
     }
 
     if (pipeline->background) {
+        sigprocmask(SIG_SETMASK, &prev_mask, NULL);
         printf("[] %d\n", pid);
-        Signal(SIGCHLD, sigchld_handler, SA_RESTART);
         return 0;
     }
 
     int w;
     int status;
     int last_status = COMMAND_EXEC_ERR;
-    while ((w = wait(&status)) != -1) {
-        if (w == pid) {
-            if (WIFEXITED(status)) {
-                last_status = WEXITSTATUS(status);
-            }else if (WIFSIGNALED(status)) {
-                printf("\n*** Terminated by signal %d ***\n", WTERMSIG(status));
-                last_status = 128+WTERMSIG(status);
+    for (int i = 0; i< pipeline->ncommands; i++) {
+        while ((w = waitpid(pipeline_pids[i], &status, 0)) != -1) {
+            if (w == pid) {
+                if (WIFEXITED(status)) {
+                    last_status = WEXITSTATUS(status);
+                }else if (WIFSIGNALED(status)) {
+                    printf("\n*** Terminated by signal %d ***\n", WTERMSIG(status));
+                    last_status = 128+WTERMSIG(status);
+                }
             }
         }
     }
+    sigprocmask(SIG_SETMASK, &prev_mask, NULL);
     return last_status;
 }
 
@@ -205,9 +213,8 @@ int main(int argc, char **argv) {
     ssize_t nread;
     pid_t pid;
     int wexitstatus;
-    sigset_t mask, prev_mask;
-    sigaddset(&mask,SIGINT);
     Signal(SIGINT, sigint_handler, SA_NOFLAG);
+    Signal(SIGCHLD, sigchld_handler, SA_RESTART);
 
     while (true) {
         getcwd(wdbuffer, GBS_RL_BUFSIZE);
