@@ -95,7 +95,7 @@ void run_child(struct command *c, int in_fd, int out_fd)  {
         fprintf(stderr, "Command '%s' not found.\n", c->args[0]);
     else
         perror(c->args[0]);
-    _exit(1);
+    _exit(EXIT_FAILURE);
 }
 
 int exec_pipeline(struct pipeline *pipeline) {
@@ -215,12 +215,16 @@ int main(int argc, char **argv) {
     int wexitstatus;
     Signal(SIGINT, sigint_handler, SA_NOFLAG);
     Signal(SIGCHLD, sigchld_handler, SA_RESTART);
+    int interactive = isatty(STDIN_FILENO);
 
     while (true) {
-        getcwd(wdbuffer, GBS_RL_BUFSIZE);
-        printf(C_WHITE "*" C_PINK "gbsh" C_WHITE " %s:%s> " C_RESET,
-        getenv("USER"), wdbuffer);
-        fflush(stdout);
+        if (interactive == 1) {
+            getcwd(wdbuffer, GBS_RL_BUFSIZE);
+            printf(C_WHITE "*" C_PINK "gbsh" C_WHITE " %s:%s> " C_RESET,
+            getenv("USER"), wdbuffer);
+            fflush(stdout);
+        }
+
         if ((nread = getline(&line, &len, stdin)) == -1) {
             if (feof(stdin)) {
                 printf("\n");
@@ -242,12 +246,11 @@ int main(int argc, char **argv) {
         }
         if (pipeline->ncommands == 0) continue;
 
+        if (pipeline->commands[0].args[0] != NULL && !strcmp("exit", pipeline->commands[0].args[0])) break;
         int builtin_result = builtin_cmd(pipeline->commands[0].args);
         if (builtin_result == NOT_BUILTIN) {
             exec_pipeline(pipeline);
         }
-
-        if (pipeline->commands[0].args[0] != NULL && !strcmp("exit", pipeline->commands[0].args[0])) break;
     }
     free(line);
 
