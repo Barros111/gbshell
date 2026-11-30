@@ -8,6 +8,11 @@ add_executable(gbshell main.c
         gbtokenize.h
         gbparse.c
         gbparse.h
+        wrappers.c
+        wrappers.h
+        main.c
+        main.c
+        main.c
 )
 
 target_compile_options(gbshell PRIVATE -Wall -Wextra )

@@ -13,8 +13,6 @@
 #include <stdlib.h>
 #include "gbtokenize.h"
 
-/* TODO: add ">>" (TOK_APPEND) support. */
-
 static enum token_type op_type(char c);
 
 struct token *tokenize(const char *cmdline)

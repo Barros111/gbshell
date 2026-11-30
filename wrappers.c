@@ -10,13 +10,13 @@
 #include <stdio.h>
 #include "wrappers.h"
 
-handler_t *Signal(int signum, handler_t *handler)
+handler_t *Signal(int signum, handler_t *handler, int flags)
 {
     struct sigaction action, old_action;
 
     action.sa_handler = handler;
     sigemptyset(&action.sa_mask);
-    action.sa_flags = SA_RESTART;
+    if (flags != 0) action.sa_flags = flags;
 
     if (sigaction(signum, &action, &old_action) < 0) {
         perror("gbsh → sigaction");

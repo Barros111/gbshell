@@ -26,6 +26,23 @@
 #define C_PINK "\033[38;2;255;182;193m"
 #define C_RESET "\033[0m"
 #define C_WHITE "\033[1;97m"
+#include "wrappers.h"
+
+void sigchld_handler(int s) {
+    int old_errno = errno;
+    sigset_t mask_all, prev_all;
+    pid_t pid;
+
+    sigfillset(&mask_all);
+    while ((pid = wait(NULL)) > 0) {
+
+    }
+    errno = old_errno;
+}
+
+void sigint_handler(int s) {
+
+}
 
 void run_child(struct command *c, int in_fd, int out_fd)  {
     int fd;
@@ -86,6 +103,7 @@ void run_child(struct command *c, int in_fd, int out_fd)  {
 int exec_pipeline(struct pipeline *pipeline) {
     int fd[2];
     int parent_save = STDIN_FILENO;
+    sigset_t mask_all, prev_all;
     pid_t pid = -1;
 
     for (int i=0; i<pipeline->ncommands; i++) {
@@ -131,6 +149,12 @@ int exec_pipeline(struct pipeline *pipeline) {
         }
     }
 
+    if (pipeline->background) {
+        printf("[] %d\n", pid);
+        Signal(SIGCHLD, sigchld_handler, SA_RESTART);
+        return 0;
+    }
+
     int w;
     int status;
     int last_status = COMMAND_EXEC_ERR;
@@ -139,7 +163,7 @@ int exec_pipeline(struct pipeline *pipeline) {
             if (WIFEXITED(status)) {
                 last_status = WEXITSTATUS(status);
             }else if (WIFSIGNALED(status)) {
-                printf("Terminated by signal %d\n", WTERMSIG(status));
+                printf("\n*** Terminated by signal %d ***\n", WTERMSIG(status));
                 last_status = 128+WTERMSIG(status);
             }
         }
@@ -181,6 +205,9 @@ int main(int argc, char **argv) {
     ssize_t nread;
     pid_t pid;
     int wexitstatus;
+    sigset_t mask, prev_mask;
+    sigaddset(&mask,SIGINT);
+    Signal(SIGINT, sigint_handler, SA_NOFLAG);
 
     while (true) {
         getcwd(wdbuffer, GBS_RL_BUFSIZE);
@@ -188,8 +215,16 @@ int main(int argc, char **argv) {
         getenv("USER"), wdbuffer);
         fflush(stdout);
         if ((nread = getline(&line, &len, stdin)) == -1) {
-            printf("\n");
-            break;
+            if (feof(stdin)) {
+                printf("\n");
+                break;
+            }
+            if (errno == EINTR) {
+                clearerr(stdin);
+                printf("\n");
+                continue;
+            }
+            perror("gbsh -> getline");
         }
 
         struct pipeline *pipeline = parse(tokenize(line));

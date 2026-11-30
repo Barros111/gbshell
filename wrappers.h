@@ -10,8 +10,10 @@
 
 #include <signal.h>
 
+#define SA_NOFLAG 0
+
 typedef void handler_t(int);
 
-handler_t *Signal(int signum, handler_t *handler);
+handler_t *Signal(int signum, handler_t *handler, int flags);
 
 #endif //GBSHELL_WRAPPERS_H
