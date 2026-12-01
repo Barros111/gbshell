@@ -36,5 +36,6 @@ int remove_job(int job);
 //int create_job_table(void);
 struct job *get_job(int job);
 void print_jobs(void);
+int current_job(void);
 
 #endif //GBSHELL_JOBHANDLER_H

@@ -20,7 +20,7 @@ struct pipeline *parse(const struct token *token) {
         return NULL;
     }
 
-    memset(&pipeline, 0, sizeof pipeline);
+    memset(&pipeline, 0, sizeof pipeline); /*this fucker sets 134 152 bytes to zero every call of parse*/
     if (token->type == TOK_END) return &pipeline;
     pipeline.ncommands = command_count;
 

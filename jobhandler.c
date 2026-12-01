@@ -17,8 +17,7 @@
 
 struct job job_table[GBS_MAXJOBS];
 
-int add_job(int ground, pid_t pgid, char *pipeline, int amount) {
-    size_t pipeline_size;
+int current_job(void) {
     int biggest = 0;
 
     for (int j = 0; j < GBS_MAXJOBS; j++) {
@@ -26,6 +25,15 @@ int add_job(int ground, pid_t pgid, char *pipeline, int amount) {
             biggest = job_table[j].job_numb;
         }
     }
+
+    if (biggest == 0) return -1;
+    return biggest;
+}
+
+int add_job(int ground, pid_t pgid, char *pipeline, int amount) {
+    size_t pipeline_size;
+    int biggest = current_job();
+    if (biggest == -1) biggest = 0; /*if table is empty this will make 1st jobnumb be 1*/
 
     for (int i = 0; i < GBS_MAXJOBS; i++) {
         if (job_table[i].pgid == 0) {

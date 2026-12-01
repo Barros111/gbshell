@@ -298,6 +298,76 @@ int builtin_cmd(char **args) {
         return BUILTIN_DONE;
     }
 
+    if (args[0] != NULL && !strcmp("fg", args[0])) {
+        sigset_t tcmask, tc_prev;
+        sigemptyset(&tcmask);
+        sigaddset(&tcmask, SIGTTOU);
+        sigaddset(&tcmask, SIGCHLD);
+
+        struct job *j = NULL;
+        sigprocmask(SIG_BLOCK, &tcmask, &tc_prev);
+
+        /*no command args*/
+        if (args[1] == NULL) {
+            int biggest = current_job();
+            if (biggest == -1) {
+                /*add error later kiss*/
+                printf("fg: no jobs available");
+                sigprocmask(SIG_SETMASK, &tc_prev, NULL);
+                return BUILTIN_DONE;
+            }
+            j = get_job(biggest);
+        }else if (args[1][0] == '%') {
+            /*with command args*/
+            /*j = what is next to % on args[1]
+             * check get_job != NULL or boom yey
+             */
+        }
+
+        if (j->pstate != PSTATE_DONE) {
+
+            j->ground = FGROUND;
+            if (tcsetpgrp(STDIN_FILENO, j->pgid) == -1) {
+                perror("gbsh -> tcsetpgrp");
+            }
+
+            /* crazy stuff to remove a possible & holly*/
+            size_t size = strlen(j->pipeline);
+            if (j->pipeline[size-1] == '&') size--;
+            printf("%.*s\n", (int)size, j->pipeline);
+
+            if(j->pstate == PSTATE_STOPPED) {
+                kill(-j->pgid, SIGCONT);
+                j->pstate = PSTATE_RUNNING;
+            }
+        }else {
+            printf("fg : job is done\n");
+            sigprocmask(SIG_SETMASK, &tc_prev, NULL);
+            return BUILTIN_DONE;
+        }
+        pid_t pid;
+        int status;
+        while ((pid = waitpid(-j->pgid, &status, WUNTRACED)) > 0) {
+            if (WIFEXITED(status) || WIFSIGNALED(status)) {
+                j->amount--;
+            } else if (WIFSTOPPED(status)) {
+                j->pstate = PSTATE_STOPPED;
+                j->ground = BGROUND;
+                printf("[%d]  Stopped                 %s\n", j->job_numb, j->pipeline);
+                break;
+            }
+        }
+        if (j->amount == 0) {
+            j->pstate = PSTATE_DONE;
+            remove_job(j->job_numb);
+        }
+        if (tcsetpgrp(STDIN_FILENO, getpgid(0)) == -1) {
+            perror("gbsh -> tcsetpgrp");
+        }
+        sigprocmask(SIG_SETMASK, &tc_prev, NULL);
+        return BUILTIN_DONE;
+    }
+
     return NOT_BUILTIN;
 }
 
