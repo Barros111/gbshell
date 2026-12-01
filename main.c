@@ -48,6 +48,47 @@ void sigtstp_handler(int s) {
 
 }
 
+char *reconstruct(struct pipeline *p) {
+    char *buf = malloc(sizeof(char)*GBS_RL_BUFSIZE*2);  //1024 + 128 × 3 = 1408 max
+    if (buf == NULL) return NULL;
+
+    for (int i = 0; i < p->ncommands; i++) {
+        for (int j = 0; j < GBS_MAXARGS; j++) {
+            if (i == 0 && j == 0) {
+                strcpy(buf, p->commands[i].args[j]);
+            }else strcat(buf, p->commands[i].args[j]);
+
+            strcat(buf, " ");
+            if (p->commands[i].args[j+1] == NULL) {
+                if (p->commands[i].input != NULL) {
+                    strcat(buf, "< ");
+                    strcat(buf, p->commands[i].input);
+                    strcat(buf, " ");
+                }
+                if (p->commands[i].output != NULL) {
+                    switch (p->commands[i].mode) {
+                        case MODE_APPEND:
+                            strcat(buf, ">> ");
+                            strcat(buf, p->commands[i].output);
+                            strcat(buf, " ");
+                            break;
+                        case MODE_TRUNC:
+                            strcat(buf, "> ");
+                            strcat(buf, p->commands[i].output);
+                            strcat(buf, " ");
+                            break;
+                        default: break;
+                    }
+                }
+                break;
+            }
+        }
+        if (i+1 < p->ncommands) strcat(buf, " | ");
+    }
+    if (p->background) strcat(buf, " &");
+    return buf;
+}
+
 void run_child(struct command *c, int in_fd, int out_fd)  {
     int fd;
 
