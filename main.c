@@ -140,9 +140,10 @@ int exec_pipeline(struct pipeline *pipeline) {
             pipeline_pids[i] = pid;
             if (i == 0) {
                 setpgid(pid, pid);
-
-                if (tcsetpgrp(STDIN_FILENO, pid) == -1) {
-                    perror("gbsh -> tcsetpgrp");
+                if (!pipeline->background) {
+                    if (tcsetpgrp(STDIN_FILENO, pid) == -1) {
+                        perror("gbsh -> tcsetpgrp");
+                    }
                 }
             }else {
                 setpgid(pid, pipeline_pids[0]);
