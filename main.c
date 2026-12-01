@@ -28,6 +28,8 @@
 #define C_WHITE "\033[1;97m"
 #include "wrappers.h"
 
+int interactive;
+
 void sigchld_handler(int s) {
     int old_errno = errno;
     pid_t pid;
@@ -39,6 +41,10 @@ void sigchld_handler(int s) {
 }
 
 void sigint_handler(int s) {
+
+}
+
+void sigtstp_handler(int s) {
 
 }
 
@@ -138,15 +144,17 @@ int exec_pipeline(struct pipeline *pipeline) {
 
         if (pid > 0){
             pipeline_pids[i] = pid;
-            if (i == 0) {
-                setpgid(pid, pid);
-                if (!pipeline->background) {
-                    if (tcsetpgrp(STDIN_FILENO, pid) == -1) {
-                        perror("gbsh -> tcsetpgrp");
+            if (interactive) {
+                if (i == 0) {
+                    setpgid(pid, pid);
+                    if (!pipeline->background) {
+                        if (tcsetpgrp(STDIN_FILENO, pid) == -1) {
+                            perror("gbsh -> tcsetpgrp");
+                        }
                     }
+                }else {
+                    setpgid(pid, pipeline_pids[0]);
                 }
-            }else {
-                setpgid(pid, pipeline_pids[0]);
             }
 
             if (parent_save != STDIN_FILENO) {
@@ -159,12 +167,13 @@ int exec_pipeline(struct pipeline *pipeline) {
             }
 
         }else if (pid == 0) {
-            if (i == 0) {
-                setpgid(0, 0);
-            }else {
-                setpgid(0, pipeline_pids[0]);
+            if (interactive) {
+                if (i == 0) {
+                    setpgid(0, 0);
+                }else {
+                    setpgid(0, pipeline_pids[0]);
+                }
             }
-
             int out_fd = STDOUT_FILENO;
             if (has_next) {
                 out_fd = fd[1];
@@ -198,10 +207,12 @@ int exec_pipeline(struct pipeline *pipeline) {
         }
     }
     sigprocmask(SIG_BLOCK, &tcmask, &tc_prev);
-    if (tcsetpgrp(STDIN_FILENO, getpgid(0)) == -1) {
-        perror("gbsh -> tcsetpgrp");
+    if (interactive) {
+        if (tcsetpgrp(STDIN_FILENO, getpgid(0)) == -1) {
+            perror("gbsh -> tcsetpgrp");
+        }
+        sigprocmask(SIG_SETMASK, &tc_prev, NULL);
     }
-    sigprocmask(SIG_SETMASK, &tc_prev, NULL);
     sigprocmask(SIG_SETMASK, &prev_mask, NULL);
     return last_status;
 }
@@ -239,7 +250,8 @@ int main(int argc, char **argv) {
     ssize_t nread;
     Signal(SIGINT, sigint_handler, SA_NOFLAG);
     Signal(SIGCHLD, sigchld_handler, SA_RESTART);
-    int interactive = isatty(STDIN_FILENO);
+    Signal(SIGTSTP, sigtstp_handler, SA_NOFLAG);
+    interactive = isatty(STDIN_FILENO);
 
     while (true) {
         if (interactive == 1) {
