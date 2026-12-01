@@ -26,17 +26,21 @@
 #define C_PINK "\033[38;2;255;182;193m"
 #define C_RESET "\033[0m"
 #define C_WHITE "\033[1;97m"
+#include "jobhandler.h"
 #include "wrappers.h"
 
 int interactive;
+volatile sig_atomic_t flag = 0;
 
 void sigchld_handler(int s) {
     int old_errno = errno;
-    pid_t pid;
+    sigset_t mask_all, prev_all;
 
-    while ((pid = waitpid(-1, NULL, WNOHANG)) > 0) {
+    sigfillset(&mask_all);
 
-    }
+    sigprocmask(SIG_BLOCK, &mask_all, &prev_all);
+    reap_jobs();
+    sigprocmask(SIG_SETMASK, &prev_all, NULL);
     errno = old_errno;
 }
 
@@ -149,6 +153,7 @@ int exec_pipeline(struct pipeline *pipeline) {
     int pipeline_pids[GBS_MAXARGS];
     int fd[2];
     int parent_save = STDIN_FILENO;
+    int job = 0;
     sigset_t mask, prev_mask;
     pid_t pid = -1;
 
@@ -189,9 +194,12 @@ int exec_pipeline(struct pipeline *pipeline) {
                 if (i == 0) {
                     setpgid(pid, pid);
                     if (!pipeline->background) {
+                        job = add_job(FGROUND, pid, reconstruct(pipeline), pipeline->ncommands);
                         if (tcsetpgrp(STDIN_FILENO, pid) == -1) {
                             perror("gbsh -> tcsetpgrp");
                         }
+                    }else {
+                        job = add_job(BGROUND, pid, reconstruct(pipeline), pipeline->ncommands);
                     }
                 }else {
                     setpgid(pid, pipeline_pids[0]);
@@ -228,22 +236,26 @@ int exec_pipeline(struct pipeline *pipeline) {
 
     if (pipeline->background) {
         sigprocmask(SIG_SETMASK, &prev_mask, NULL);
-        printf("[] %d\n", pid);
+        printf("[%d] %d\n",job , pid);
         return 0;
     }
 
-    int w;
+    struct job *job_table = get_job(job);
     int status;
     int last_status = COMMAND_EXEC_ERR;
     for (int i = 0; i< pipeline->ncommands; i++) {
-        while ((w = waitpid(pipeline_pids[i], &status, 0)) != -1) {
-            if (w == pid) {
-                if (WIFEXITED(status)) {
-                    last_status = WEXITSTATUS(status);
-                }else if (WIFSIGNALED(status)) {
-                    printf("\n*** Terminated by signal %d ***\n", WTERMSIG(status));
-                    last_status = 128+WTERMSIG(status);
-                }
+        int w = waitpid(pipeline_pids[i], &status, WUNTRACED);
+        if (w == pid) {
+            if (WIFEXITED(status)) {
+                if (i+1 == pipeline->ncommands)remove_job(job);
+                last_status = WEXITSTATUS(status);
+            }else if (WIFSIGNALED(status)) {
+                remove_job(job);
+                printf("\n*** Terminated by signal %d ***\n", WTERMSIG(status));
+                last_status = 128+WTERMSIG(status);
+            }else if (WIFSTOPPED(status)) {
+                job_table->pstate = PSTATE_STOPPED;
+                printf("\n[%d]   Stopped         %s\n", job, job_table->pipeline);
             }
         }
     }
@@ -281,6 +293,11 @@ int builtin_cmd(char **args) {
         return BUILTIN_DONE;
     }
 
+    if (args[0] != NULL && !strcmp("jobs", args[0])) {
+        print_jobs();
+        return BUILTIN_DONE;
+    }
+
     return NOT_BUILTIN;
 }
 
@@ -289,12 +306,18 @@ int main(int argc, char **argv) {
     char *line = NULL;
     size_t len = 0;
     ssize_t nread;
+    sigset_t mask, prev_mask;
     Signal(SIGINT, sigint_handler, SA_NOFLAG);
     Signal(SIGCHLD, sigchld_handler, SA_RESTART);
-    Signal(SIGTSTP, sigtstp_handler, SA_NOFLAG);
+    Signal(SIGTSTP, sigtstp_handler, SA_RESTART);
     interactive = isatty(STDIN_FILENO);
 
+    sigemptyset(&mask);
+    sigaddset(&mask, SIGCHLD);
+
     while (true) {
+        sigprocmask(SIG_BLOCK, &mask, &prev_mask);
+
         if (interactive == 1) {
             getcwd(wdbuffer, GBS_RL_BUFSIZE);
             printf(C_WHITE "*" C_PINK "gbsh" C_WHITE " %s:%s> " C_RESET,
@@ -314,6 +337,7 @@ int main(int argc, char **argv) {
             }
             perror("gbsh -> getline");
         }
+        sigprocmask(SIG_SETMASK, &prev_mask, NULL);
 
         struct pipeline *pipeline = parse(tokenize(line));
 

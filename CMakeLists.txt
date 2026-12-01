@@ -13,8 +13,10 @@ add_executable(gbshell main.c
         main.c
         main.c
         main.c
+        jobhandler.c
+        jobhandler.h
 )
 
-target_compile_options(gbshell PRIVATE -Wall -Wextra )
+target_compile_options(gbshell PRIVATE -Wall -Wextra)
 target_compile_definitions(gbshell PRIVATE _GNU_SOURCE)
 #target_link_options(gbshell PRIVATE -fsanitize=address)
